@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:date_format/date_format.dart' as dataFormat;
 
+import 'lj_define.dart';
+
 extension StringExtensions on String {
   int toInt() {
     return int.parse(this);
@@ -225,6 +227,7 @@ class _TappableWidget extends StatefulWidget {
   final double pressedOpacity;
   final double disabledOpacity;
   final HitTestBehavior behavior;
+  final bool throttle;
 
   const _TappableWidget({
     required this.child,
@@ -233,6 +236,7 @@ class _TappableWidget extends StatefulWidget {
     required this.pressedOpacity,
     required this.disabledOpacity,
     required this.behavior,
+    this.throttle = true,
   });
 
   @override
@@ -241,7 +245,13 @@ class _TappableWidget extends StatefulWidget {
 
 class _TappableWidgetState extends State<_TappableWidget> {
   bool _isPressed = false;
+
   bool get _isDisabled => widget.onTap == null && widget.onLongPress == null;
+
+  /*只创建一次，跨 rebuild 保留节流窗口；调用时才读 widget.onTap，回调更新也能生效*/
+  late final VoidCallback _tapHandler = widget.throttle
+      ? throttle(() => widget.onTap?.call())
+      : () => widget.onTap?.call();
 
   @override
   Widget build(BuildContext context) {
@@ -250,11 +260,12 @@ class _TappableWidgetState extends State<_TappableWidget> {
         : (_isPressed ? widget.pressedOpacity : 1.0);
 
     return GestureDetector(
-      onTap: _isDisabled ? null : widget.onTap,
+      onTap: _isDisabled ? null : _tapHandler,
       onLongPress: _isDisabled ? null : widget.onLongPress,
       onTapDown: _isDisabled ? null : (_) => setState(() => _isPressed = true),
       onTapUp: _isDisabled ? null : (_) => setState(() => _isPressed = false),
-      onTapCancel: _isDisabled ? null : () => setState(() => _isPressed = false),
+      onTapCancel:
+          _isDisabled ? null : () => setState(() => _isPressed = false),
       behavior: widget.behavior,
       child: Opacity(
         opacity: opacity,
@@ -267,13 +278,19 @@ class _TappableWidgetState extends State<_TappableWidget> {
 // ==================== Widget 通用点击扩展 ====================
 extension WidgetTapExtension on Widget {
   Widget onTap(
-      VoidCallback? onTap, {
-        VoidCallback? onLongPress,
-        double pressedOpacity = 1.0, // 默认无按下效果
-        double disabledOpacity = 1.0, // 默认禁用不改样式
-        HitTestBehavior behavior = HitTestBehavior.opaque,
-      }) {
-    if (pressedOpacity >= 1.0 && disabledOpacity >= 1.0) {
+    VoidCallback? onTap, {
+    VoidCallback? onLongPress,
+    double pressedOpacity = 1.0, // 默认无按下效果
+    double disabledOpacity = 1.0, // 默认禁用不改样式
+    HitTestBehavior behavior = HitTestBehavior.opaque,
+    bool throttle = true, // 默认节流，防止重复点击
+  }) {
+    /*只有"关闭节流 + 无按压效果"才走无状态 GestureDetector（保留原优化）；
+      开启节流必须走 _TappableWidget，节流窗口才能跨 rebuild 保存*/
+    if (!throttle &&
+        onTap != null &&
+        pressedOpacity >= 1.0 &&
+        disabledOpacity >= 1.0) {
       return GestureDetector(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -288,6 +305,7 @@ extension WidgetTapExtension on Widget {
       pressedOpacity: pressedOpacity,
       disabledOpacity: disabledOpacity,
       behavior: behavior,
+      throttle: throttle,
       child: this,
     );
   }
@@ -297,18 +315,20 @@ extension WidgetTapExtension on Widget {
 extension TextTapExtension on Text {
   /// 给 Text 添加点击能力，默认自带按下变暗+禁用降灰
   Widget onTap(
-      VoidCallback? onTap, {
-        VoidCallback? onLongPress,
-        double pressedOpacity = 0.7, // 默认文字按下变暗
-        double disabledOpacity = 0.5, // 默认文字禁用降灰
-        HitTestBehavior behavior = HitTestBehavior.opaque,
-      }) {
+    VoidCallback? onTap, {
+    VoidCallback? onLongPress,
+    double pressedOpacity = 0.7, // 默认文字按下变暗
+    double disabledOpacity = 0.5, // 默认文字禁用降灰
+    HitTestBehavior behavior = HitTestBehavior.opaque,
+    bool throttle = true, // 默认节流，防止重复点击
+  }) {
     return _TappableWidget(
       onTap: onTap,
       onLongPress: onLongPress,
       pressedOpacity: pressedOpacity,
       disabledOpacity: disabledOpacity,
       behavior: behavior,
+      throttle: throttle,
       child: this,
     );
   }

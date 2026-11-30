@@ -13,12 +13,13 @@
 ## 强制规则（基于本框架开发业务代码时）
 
 1. **初始化**：`main()` 中必须先 `await LJUtil.initInstance()`，否则 `LJUtil.preferences` 等为 null
-2. **网络请求**：统一使用 `LJNetwork.post/get/put/delete`；错误已由全局 `LJNetwork.handleAllFailureCallBack` 处理，业务层 `try-catch` 即可，不要重复弹错误提示
+2. **网络请求**：统一使用 `LJNetwork.post/get/put/delete`，**默认用 `await` 获取结果**；内部不会向调用方抛异常，`try-catch` 捕获不到错误，业务错误统一走全局 `LJNetwork.handleAllFailureCallBack` 或单次请求的 `failureCallback`，不要重复弹错误提示
 3. **路由跳转**：使用 `RouterManager.pushNamed/pop/replaceNamed/popUntil`，**禁止**直接使用 `Navigator.push`
 4. **页面参数**：在 `initState` 的 `addPostFrameCallback` 中用 `context.argumentMap` / `context.argument` 获取，三种路由方案均支持；无 context 时可用 `RouterManager.argument` / `RouterManager.argumentMap`（动画转场期间可能参数错乱）；GoRouter 下不要拿全局 `RouterManager.context` 去调 `.argument` 扩展，会报错
 5. **资源释放**：StatefulWidget 的 `dispose()` 必须释放 controller、调用 `LJEventBus.off(eventName)` 取消订阅
 6. **字体字重**：统一使用 `lib/utils/lj_define.dart` 中的 `ultralight/thin/light/regular/medium/semibold/bold` 常量（iOS 自动补偿），**禁止**直接写 `FontWeight.w400` 等裸值，也不要自行使用 x50 中间字重；引用这些常量的 `TextStyle`/`Text` **不能加 `const`**（平台判断是运行时逻辑）
 7. **禁止事项**：不要在 `build()` 中发起网络请求；列表分页不要用 `setState` 模拟数据流，使用 `LJRefreshListViewController`；不要重复造轮子，优先使用框架已有组件
+8. **防重复点击**：可点击元素优先用 `.onTap()` 扩展（默认 500ms 节流，`throttle: false` / `useThrottle: false` 关闭）；`LJNetwork` 不做同 path 判重，不要依赖网络层去重
 
 ## 组件优先级
 
@@ -34,6 +35,7 @@
 | 网络请求   | `LJNetwork`                               | 直接 `dio`               |
 | 事件通信   | `LJEventBus`                              | 自行实现 Stream          |
 | 字体字重   | `medium` / `regular` 等语义化字重常量     | `FontWeight.w400` 裸值   |
+| 点击防重   | `.onTap()` 扩展（内置 500ms 节流）        | 自建定时器 / 网络层判重  |
 
 ## 命名规范
 

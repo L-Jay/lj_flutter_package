@@ -337,3 +337,24 @@ int fibonacci(int index) {
   }
   return b;
 }
+
+/// 节流（首次立即执行，窗口期内丢弃后续调用）
+VoidCallback throttle(
+  VoidCallback callback, [
+  Duration duration = const Duration(milliseconds: 500),
+]) {
+  final stopwatch = Stopwatch()..start();
+  bool first = true;
+  return () {
+    /*首次直接放行，否则未启动的 Stopwatch elapsed 恒为 0，首次会被拦截*/
+    if (!first && stopwatch.elapsed < duration) {
+      return;
+    }
+    first = false;
+    stopwatch
+      ..reset()
+      ..start();
+    callback.call();
+  };
+}
+

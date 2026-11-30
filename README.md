@@ -117,6 +117,10 @@ await LJNetwork.put('/api/update', params: {...});
 await LJNetwork.delete('/api/delete', params: {'id': '1'});
 ```
 
+> **说明**
+> - 网络层不做同 path 判重：重复点击需业务侧控制，可直接用下方「点击扩展」的内置节流
+> - `await` 仅在业务成功（`code == successCode` 或响应无 `code`）时返回；业务错误、网络错误只走 `failureCallback` / `handleAllFailureCallBack`，**不会**回到 `await` 之后，`try-catch` 也捕获不到（内部不抛异常）；如需失败后处理业务逻辑，在 `failureCallback` 里处理
+
 ### 取消请求 / 网络监控
 
 ```dart
@@ -129,6 +133,8 @@ LJNetwork.handleNetworkStatus(() {
 });
 bool online = await LJNetwork.networkActiveImmediately;
 ```
+
+> 被取消的请求既不触发成功/失败回调，`await` 也不会返回，其后的代码不会执行。
 
 ## 🔧 调试组件
 
@@ -316,6 +322,19 @@ await LJPermissionUtils.requestMicrophonePermission();
 '1.5'.toDouble();              // String 转 double
 1700000000000.intToDate();     // 时间戳转日期字符串
 ```
+
+### 点击扩展（内置防重复点击）
+
+任意 `Widget` / `Text` 可用 `.onTap()` 绑定点击，默认开启 500ms 节流，防止连点重复触发。节流窗口保存在组件 State 中，不受 rebuild 影响。
+
+```dart
+Text('提交').onTap(_submit);                        // 默认节流 500ms
+Container(...).onTap(_submit);                      // 通用 Widget
+Text('取消').onTap(_cancel, throttle: false);       // Text 关闭节流
+Container(...).onTap(_cancel, useThrottle: false);  // Widget 关闭节流
+```
+
+> 允许连点的按钮（翻页、加减数量等）请显式关闭；自定义间隔可自行用 `throttle(callback, duration)` 包装后传 `throttle/useThrottle: false`。
 
 ### 通用 Widget 快捷方法
 
@@ -680,7 +699,7 @@ RouterManager.pushPage(LJWebViewPage('https://www.example.com', title: '网页')
 | DoublePopWidget             | 双击返回退出                                         |
 | KeepAliveWidget             | 保持状态 Widget                                      |
 | AlipayUtil / WechatUtil     | 支付宝/微信支付封装                                  |
-| LJExtensions                | String/BuildContext/State 扩展（文件 lj_extensions.dart） |
+| LJExtensions                | String/BuildContext/State 扩展、点击节流（文件 lj_extensions.dart） |
 | LJCustomUI                  | 快捷 UI 函数 quickText/quickContainer/buttonStyle 等 |
 
 ## 📁 目录结构
@@ -718,12 +737,13 @@ lib/
 ### 强制规则
 
 1. **初始化**：`main()` 中必须先调用 `await LJUtil.initInstance()`，否则 `LJUtil.preferences` 等为 null
-2. **网络请求**：统一使用 `LJNetwork.post/get/put/delete`，错误已由全局 `LJNetwork.handleAllFailureCallBack` 处理，业务层 `try-catch` 即可，不要重复弹错误提示
+2. **网络请求**：统一使用 `LJNetwork.post/get/put/delete`，**默认用 `await` 获取结果**；内部不会向调用方抛异常，`try-catch` 捕获不到错误，业务错误统一走全局 `LJNetwork.handleAllFailureCallBack` 或单次请求的 `failureCallback`，不要重复弹错误提示
 3. **路由跳转**：使用 `RouterManager.pushNamed/pop/replaceNamed/popUntil`，**禁止**直接使用 `Navigator.push`
 4. **页面参数**：在 `initState` 的 `addPostFrameCallback` 中用 `context.argumentMap` / `context.argument` 获取，三种路由方案均支持；无 context 时可用 `RouterManager.argument` / `RouterManager.argumentMap`（动画转场期间可能参数错乱）；GoRouter 下不要拿全局 `RouterManager.context` 去调 `.argument` 扩展，会报错
 5. **资源释放**：StatefulWidget 的 `dispose()` 必须释放 controller、调用 `LJEventBus.off(eventName)` 取消订阅
 6. **字体字重**：统一使用 `lib/utils/lj_define.dart` 中的 `ultralight/thin/light/regular/medium/semibold/bold` 常量（iOS 自动补偿，详见上文「字体字重」章节），禁止直接写 `FontWeight.w400` 等裸值，也不要自行使用 x50 中间字重（库内常量已封装补偿值）
 7. **禁止事项**：不要在 `build()` 中发起网络请求；不要用 `setState` 模拟数据流，列表分页用 `LJRefreshListViewController`；不要重复造轮子，优先使用框架已有组件
+8. **防重复点击**：可点击元素优先用 `.onTap()` 扩展（默认 500ms 节流，`throttle: false` / `useThrottle: false` 关闭）；`LJNetwork` 不做同 path 判重，不要依赖网络层去重
 
 ### 标准页面模板
 
@@ -749,18 +769,21 @@ class _MyPageState extends State<MyPage> {
 
   Future<void> _loadData(String? id) async {
     setState(() => _loading = true);
-    try {
-      final res = await LJNetwork.post<Map<String, dynamic>>(
-        '/api/list', params: {'id': id});
-      if (mounted && res != null) {
-        setState(() => _list = (res['data'] as List?)
-            ?.map((e) => _Item.fromJson(e)).toList() ?? []);
-      }
-    } catch (_) {
-      // 错误已由全局回调处理
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+
+    final res = await LJNetwork.post<Map<String, dynamic>>(
+      '/api/list',
+      params: {'id': id},
+    );
+
+    // 失败时不会执行到这里（错误已由全局回调统一处理）
+    if (!mounted) return;
+
+    setState(() {
+      _list = (res['data'] as List?)
+              ?.map((e) => _Item.fromJson(e)).toList() ??
+          [];
+      _loading = false;
+    });
   }
 
   @override
@@ -791,6 +814,7 @@ class _MyPageState extends State<MyPage> {
 | 网络请求   | `LJNetwork`                               | 直接 `dio`               |
 | 事件通信   | `LJEventBus`                              | 自行实现 Stream          |
 | 字体字重   | `medium` / `regular` 等语义化字重常量     | `FontWeight.w400` 裸值   |
+| 点击防重   | `.onTap()` 扩展（内置 500ms 节流）        | 自建定时器 / 网络层判重  |
 
 ### 命名规范
 

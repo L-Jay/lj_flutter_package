@@ -252,6 +252,9 @@ class LJNetwork {
     LJNetworkSuccessCallback<T>? successCallback,
     LJNetworkFailureCallback? failureCallback,
   }) async {
+    CancelToken cancelToken = CancelToken();
+    _cancelTokens[path] = cancelToken;
+
     Completer completer = Completer<dynamic>();
 
     NetworkHistoryModel historyModel = NetworkHistoryModel();
@@ -289,10 +292,6 @@ class LJNetwork {
         historyModel.headers = headers;
         historyModel.params = {...?params, ...(data is Map ? data : {})};
       }
-
-      /*cancelToken*/
-      CancelToken cancelToken = CancelToken();
-      _cancelTokens[path] = cancelToken;
 
       // request
       late Response response;
@@ -348,9 +347,6 @@ class LJNetwork {
         historyModel.responseHeaders = response.headers.map;
         historyModel.jsonResult = jsonEncode(response.data);
       }
-
-      // 删除本次请求的cancelToken
-      _cancelTokens.remove(path);
 
       if (handleResponseData != null) {
         response.data = handleResponseData!(path, response.data);
@@ -427,9 +423,10 @@ class LJNetwork {
             message = LJUtil.isEnglish ? 'Network exception' : '网络异常，请稍后重试！';
             break;
           case DioExceptionType.cancel:
-            return;
+            return Completer<dynamic>().future;
           default:
-            return;
+            errorCode = 500;
+            message = LJUtil.isEnglish ? 'Network exception' : '网络异常，请稍后重试！';
         }
         /*请求数据发生错误*/
         finalError = LJError(errorCode, message);
@@ -446,6 +443,11 @@ class LJNetwork {
       }
 
       // completer.complete(finalError);
+    } finally {
+      // 只删自己的 token，避免同 path 并发时误删新请求的 token
+      if (identical(_cancelTokens[path], cancelToken)) {
+        _cancelTokens.remove(path);
+      }
     }
 
     return completer.future;
