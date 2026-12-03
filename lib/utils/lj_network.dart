@@ -346,6 +346,8 @@ class LJNetwork {
       if (kDebugMode) {
         historyModel.responseHeaders = response.headers.map;
         historyModel.jsonResult = jsonEncode(response.data);
+
+        historyList.insert(0, historyModel);
       }
 
       if (handleResponseData != null) {
