@@ -90,8 +90,8 @@ class _LJWebViewPageState extends State<LJWebViewPage> {
           _progressNotifier.value = progress * 0.01;
         },
         onUrlChange: (UrlChange change) {
-          // SPA hash 路由切换后网页标题会变化，同步刷新
           _refreshTitle();
+          Future.delayed(const Duration(milliseconds: 500), _refreshTitle);
         },
         onPageFinished: (String url) async {
           await _refreshTitle();
@@ -214,6 +214,7 @@ class _LJWebViewPageState extends State<LJWebViewPage> {
     }
 
     return Scaffold(
+      backgroundColor: widget.backgroundColor,
       appBar: AppBar(
         leading: _isHTML ? null : BackButton(onPressed: _goBackOrExit),
         title: _isHTML
