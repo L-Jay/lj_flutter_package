@@ -261,7 +261,7 @@ class LJSwiperTextPagination extends SwiperPlugin {
 
   const LJSwiperTextPagination({
     this.alignment = Alignment.bottomRight,
-    this.margin = const EdgeInsets.only(right: 20, bottom: 20),
+    this.margin = const EdgeInsets.only(right: 15, bottom: 15),
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     this.circular = 10,
     this.backgroundColor = Colors.black45,
