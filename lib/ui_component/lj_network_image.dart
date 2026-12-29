@@ -15,6 +15,9 @@ class LJNetworkImage extends StatelessWidget {
   final Widget? errorWidget;
 
   final BoxFit fit;
+  final Curve? fadeInCurve;
+  final Curve? fadeOutCurve;
+  final bool enableAnimation;
 
   const LJNetworkImage({
     Key? key,
@@ -28,11 +31,18 @@ class LJNetworkImage extends StatelessWidget {
     this.placeholderWidget,
     this.errorWidget,
     this.fit = BoxFit.contain,
+    this.fadeInCurve,
+    this.fadeOutCurve,
+    this.enableAnimation = true,
   }) : super(key: key);
 
-  static Widget defaultPlaceholderWidget = Container(color: Colors.grey.shade200);
+  static Widget defaultPlaceholderWidget = Container();
+  static Widget defaultErrorWidget = Container();
 
-  static Widget defaultErrorWidget = Container(color: Colors.grey.shade200);
+  static const Curve defaultFadeInCurve = Curves.easeIn;
+  static const Curve defaultFadeOutCurve = Curves.easeOut;
+  static const Duration defaultFadeInDuration = Duration(milliseconds: 500);
+  static const Duration defaultFadeOutDuration = Duration(milliseconds: 500);
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +54,14 @@ class LJNetworkImage extends StatelessWidget {
               fit: fit,
               width: borderWidth > 0 ? null : width,
               height: borderWidth > 0 ? null : height,
+              fadeInCurve: fadeInCurve ?? defaultFadeInCurve,
+              fadeOutCurve: fadeOutCurve ?? defaultFadeOutCurve,
+              fadeInDuration: enableAnimation
+                  ? defaultFadeInDuration
+                  : Duration.zero,
+              fadeOutDuration: enableAnimation
+                  ? defaultFadeOutDuration
+                  : Duration.zero,
               placeholder: (context, url) {
                 return placeholderWidget ?? defaultPlaceholderWidget;
               },
